@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pip · Neon</title>
+<style>
+  body { margin:0; min-height:100vh; background:#07060f; color:#d8f7ff; font-family:system-ui, sans-serif; display:flex; align-items:center; justify-content:center; padding:20px; box-sizing:border-box; background-image:radial-gradient(#ff2e9a22 1px, transparent 1px); background-size:22px 22px; }
+  .panel { width:min(340px,100%); border:2px solid #00f0ff; border-radius:12px; padding:22px; text-align:center; box-shadow:0 0 24px #00f0ff55, inset 0 0 18px #ff2e9a33; }
+  h1 { font-size:20px; letter-spacing:6px; margin:0; color:#ff2e9a; text-shadow:0 0 10px #ff2e9a; }
+  #pet { font-size:80px; margin:10px 0; filter:drop-shadow(0 0 10px #00f0ff); }
+  .stat { display:flex; align-items:center; gap:10px; font-size:12px; margin:8px 0; text-align:left; letter-spacing:2px; }
+  .stat span:first-child { width:80px; color:#00f0ff; }
+  .track { flex:1; height:10px; border:1px solid #00f0ff; }
+  .fill { height:100%; background:#ff2e9a; box-shadow:0 0 8px #ff2e9a; transition:width .4s; }
+  #msg { min-height:1.4em; color:#ffe600; text-shadow:0 0 8px #ffe600; margin:12px 0 8px; font-size:13px; }
+  .btns { display:flex; gap:8px; }
+  button { flex:1; padding:10px 0; background:transparent; color:#00f0ff; border:2px solid #00f0ff; border-radius:6px; font:inherit; font-weight:700; letter-spacing:2px; cursor:pointer; box-shadow:0 0 10px #00f0ff44; }
+  button:hover { background:#00f0ff22; color:#fff; }
+  #status { font-size:11px; margin-top:12px; color:#7a7fa8; letter-spacing:1px; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1>PIP</h1>
+  <div id="pet">🐣</div>
+  <div class="stat"><span>HUNGER</span><div class="track"><div class="fill" id="hunger"></div></div></div>
+  <div class="stat"><span>MOOD</span><div class="track"><div class="fill" id="mood"></div></div></div>
+  <div class="stat"><span>ENERGY</span><div class="track"><div class="fill" id="energy"></div></div></div>
+  <div id="msg"></div>
+  <div class="btns">
+    <button data-action="feed">FEED</button>
+    <button data-action="play">PLAY</button>
+    <button data-action="sleep">SLEEP</button>
+  </div>
+  <div id="status">LOADING</div>
+</div>
+
+<script>
+const SUPABASE_URL = "https://nsoykiothowikuguymps.supabase.co";
+const SUPABASE_KEY = "sb_publishable_pEBpKT32jTI5Q_bqi8z6HQ_TayaxgOg";
+const PET_ID = "main";
+const headers = { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY, "Content-Type": "application/json", Prefer: "return=representation" };
+const clamp = n => Math.max(0, Math.min(100, n));
+const ACTIONS = {
+  feed:  { hunger:-40, mood:+5,  energy:+10, msg:"> FED. HUNGER DOWN." },
+  play:  { hunger:+15, mood:+25, energy:-20, msg:"> PLAYED. MOOD UP." },
+  sleep: { hunger:+10, mood:+5,  energy:+40, msg:"> RECHARGED." }
+};
+function render(p) {
+  document.getElementById("hunger").style.width = (100 - p.hunger) + "%";
+  document.getElementById("mood").style.width = p.mood + "%";
+  document.getElementById("energy").style.width = p.energy + "%";
+  document.getElementById("pet").textContent = p.hunger > 80 ? "😫" : p.energy < 20 ? "😴" : p.mood > 60 ? "😊" : p.mood > 30 ? "😐" : "😢";
+}
+async function load() {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/pets?id=eq.${PET_ID}&select=*`, { headers });
+  const [p] = await r.json(); render(p); return p;
+}
+async function applyAction(action) {
+  const cur = await load(), a = ACTIONS[action];
+  const next = { hunger: clamp(cur.hunger + a.hunger), mood: clamp(cur.mood + a.mood), energy: clamp(cur.energy + a.energy), last_action: action, updated_at: new Date().toISOString() };
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/pets?id=eq.${PET_ID}`, { method:"PATCH", headers, body: JSON.stringify(next) });
+  const [saved] = await r.json(); render(saved);
+  document.getElementById("msg").textContent = a.msg;
+  document.getElementById("status").textContent = "SAVED " + new Date().toLocaleTimeString();
+}
+document.querySelectorAll("button[data-action]").forEach(b => b.addEventListener("click", () => applyAction(b.dataset.action).catch(e => document.getElementById("status").textContent = "ERR: " + e.message)));
+const action = new URLSearchParams(location.search).get("action");
+load().then(() => { if (ACTIONS[action]) applyAction(action); else document.getElementById("status").textContent = "READY"; })
+  .catch(e => document.getElementById("status").textContent = "ERR: " + e.message);
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pip · Claude Code</title>
+<style>
+  :root { --bg:#0f0e0c; --panel:#1a1814; --text:#e8e2d6; --dim:#8a8170; --accent:#d97757; --ok:#7fd1a0; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .term { width:min(460px, 100%); background:var(--panel); border:1px solid #2e2a22; border-radius:10px; overflow:hidden; box-shadow:0 20px 60px #0008; }
+  .bar { background:#24211b; padding:8px 12px; color:var(--dim); font-size:12px; display:flex; gap:6px; align-items:center; }
+  .dot { width:10px; height:10px; border-radius:50%; background:#444; }
+  .dot:nth-child(1){background:#e06c5a}.dot:nth-child(2){background:#e0b35a}.dot:nth-child(3){background:#7fd1a0}
+  .body { padding:18px; }
+  .prompt { color:var(--accent); }
+  #pet { font-size:64px; text-align:center; margin:8px 0; }
+  .stat { display:flex; gap:10px; align-items:center; font-size:13px; margin:6px 0; }
+  .stat span:first-child { width:70px; color:var(--dim); }
+  .track { flex:1; background:#2a261f; height:10px; border-radius:2px; overflow:hidden; }
+  .fill { height:100%; background:var(--accent); transition:width .4s; }
+  #mood{ background:var(--ok); }
+  #msg { min-height:1.4em; color:var(--ok); margin:14px 0 8px; font-size:13px; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; }
+  button { flex:1; background:transparent; color:var(--text); border:1px solid #3a342a; border-radius:6px; padding:9px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--accent); color:var(--accent); }
+  #status { color:var(--dim); font-size:11px; margin-top:12px; }
+</style>
+</head>
+<body>
+<div class="term">
+  <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>&nbsp;claude — pip</div>
+  <div class="body">
+    <div><span class="prompt">❯</span> status pip</div>
+    <div id="pet">🐣</div>
+    <div class="stat"><span>hunger</span><div class="track"><div class="fill" id="hunger"></div></div></div>
+    <div class="stat"><span>mood</span><div class="track"><div class="fill" id="mood"></div></div></div>
+    <div class="stat"><span>energy</span><div class="track"><div class="fill" id="energy"></div></div></div>
+    <div id="msg"></div>
+    <div class="btns">
+      <button data-action="feed">/feed</button>
+      <button data-action="play">/play</button>
+      <button data-action="sleep">/sleep</button>
+    </div>
+    <div id="status">loading…</div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = "https://nsoykiothowikuguymps.supabase.co";
+const SUPABASE_KEY = "sb_publishable_pEBpKT32jTI5Q_bqi8z6HQ_TayaxgOg";
+const PET_ID = "main";
+const headers = { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY, "Content-Type": "application/json", Prefer: "return=representation" };
+const clamp = n => Math.max(0, Math.min(100, n));
+const ACTIONS = {
+  feed:  { hunger:-40, mood:+5,  energy:+10, msg:"fed pip. hunger down." },
+  play:  { hunger:+15, mood:+25, energy:-20, msg:"pip played. mood up." },
+  sleep: { hunger:+10, mood:+5,  energy:+40, msg:"pip is rested." }
+};
+function render(p) {
+  document.getElementById("hunger").style.width = (100 - p.hunger) + "%";
+  document.getElementById("mood").style.width = p.mood + "%";
+  document.getElementById("energy").style.width = p.energy + "%";
+  document.getElementById("pet").textContent = p.hunger > 80 ? "😫" : p.energy < 20 ? "😴" : p.mood > 60 ? "😊" : p.mood > 30 ? "😐" : "😢";
+}
+async function load() {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/pets?id=eq.${PET_ID}&select=*`, { headers });
+  const [p] = await r.json(); render(p); return p;
+}
+async function applyAction(action) {
+  const cur = await load(), a = ACTIONS[action];
+  const next = { hunger: clamp(cur.hunger + a.hunger), mood: clamp(cur.mood + a.mood), energy: clamp(cur.energy + a.energy), last_action: action, updated_at: new Date().toISOString() };
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/pets?id=eq.${PET_ID}`, { method:"PATCH", headers, body: JSON.stringify(next) });
+  const [saved] = await r.json(); render(saved);
+  document.getElementById("msg").textContent = a.msg;
+  document.getElementById("status").textContent = "saved " + new Date().toLocaleTimeString();
+}
+document.querySelectorAll("button[data-action]").forEach(b => b.addEventListener("click", () => applyAction(b.dataset.action).catch(e => document.getElementById("status").textContent = "error: " + e.message)));
+const action = new URLSearchParams(location.search).get("action");
+load().then(() => { if (ACTIONS[action]) applyAction(action); else document.getElementById("status").textContent = "ready"; })
+  .catch(e => document.getElementById("status").textContent = "error: " + e.message);
+</script>
+</body>
+</html>

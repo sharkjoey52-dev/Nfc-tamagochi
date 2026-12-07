@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pip · Pastel</title>
+<style>
+  body { margin:0; min-height:100vh; background:linear-gradient(160deg,#ffd6e8,#cdeaff); color:#5a4a6b; font-family:system-ui, sans-serif; display:flex; align-items:center; justify-content:center; padding:20px; box-sizing:border-box; }
+  .card { width:min(340px,100%); background:#fffaff; border-radius:28px; padding:24px; text-align:center; box-shadow:0 12px 30px #b89bd533; }
+  h1 { font-size:22px; margin:0; }
+  #pet { font-size:88px; margin:8px 0; animation: bob 2s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-8px); } }
+  .stat { display:flex; align-items:center; gap:10px; font-size:14px; margin:8px 0; text-align:left; }
+  .stat span:first-child { width:70px; }
+  .track { flex:1; height:12px; background:#f0e4f7; border-radius:999px; overflow:hidden; }
+  .fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#ff9ac1,#9ad0ff); transition:width .4s; }
+  #msg { min-height:1.4em; color:#d66fa0; font-weight:600; margin:12px 0 8px; }
+  .btns { display:flex; gap:8px; }
+  button { flex:1; padding:12px 0; border:0; border-radius:16px; background:#ffe3f0; color:#8a4f78; font-weight:700; font-size:15px; cursor:pointer; }
+  button:hover { background:#ffd0e6; }
+  #status { font-size:12px; color:#a992b8; margin-top:12px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Pip ✨</h1>
+  <div id="pet">🐣</div>
+  <div class="stat"><span>Hunger</span><div class="track"><div class="fill" id="hunger"></div></div></div>
+  <div class="stat"><span>Mood</span><div class="track"><div class="fill" id="mood"></div></div></div>
+  <div class="stat"><span>Energy</span><div class="track"><div class="fill" id="energy"></div></div></div>
+  <div id="msg"></div>
+  <div class="btns">
+    <button data-action="feed">🍓 Feed</button>
+    <button data-action="play">🎈 Play</button>
+    <button data-action="sleep">💤 Sleep</button>
+  </div>
+  <div id="status">loading…</div>
+</div>
+
+<script>
+const SUPABASE_URL = "https://nsoykiothowikuguymps.supabase.co";
+const SUPABASE_KEY = "sb_publishable_pEBpKT32jTI5Q_bqi8z6HQ_TayaxgOg";
+const PET_ID = "main";
+const headers = { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY, "Content-Type": "application/json", Prefer: "return=representation" };
+const clamp = n => Math.max(0, Math.min(100, n));
+const ACTIONS = {
+  feed:  { hunger:-40, mood:+5,  energy:+10, msg:"Yum! Pip is so full 🥰" },
+  play:  { hunger:+15, mood:+25, energy:-20, msg:"Pip had the best time! 🎉" },
+  sleep: { hunger:+10, mood:+5,  energy:+40, msg:"Sweet dreams, Pip 🌙" }
+};
+function render(p) {
+  document.getElementById("hunger").style.width = (100 - p.hunger) + "%";
+  document.getElementById("mood").style.width = p.mood + "%";
+  document.getElementById("energy").style.width = p.energy + "%";
+  document.getElementById("pet").textContent = p.hunger > 80 ? "😫" : p.energy < 20 ? "😴" : p.mood > 60 ? "🐥" : p.mood > 30 ? "🐤" : "😢";
+}
+async function load() {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/pets?id=eq.${PET_ID}&select=*`, { headers });
+  const [p] = await r.json(); render(p); return p;
+}
+async function applyAction(action) {
+  const cur = await load(), a = ACTIONS[action];
+  const next = { hunger: clamp(cur.hunger + a.hunger), mood: clamp(cur.mood + a.mood), energy: clamp(cur.energy + a.energy), last_action: action, updated_at: new Date().toISOString() };
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/pets?id=eq.${PET_ID}`, { method:"PATCH", headers, body: JSON.stringify(next) });
+  const [saved] = await r.json(); render(saved);
+  document.getElementById("msg").textContent = a.msg;
+  document.getElementById("status").textContent = "saved " + new Date().toLocaleTimeString();
+}
+document.querySelectorAll("button[data-action]").forEach(b => b.addEventListener("click", () => applyAction(b.dataset.action).catch(e => document.getElementById("status").textContent = "error: " + e.message)));
+const action = new URLSearchParams(location.search).get("action");
+load().then(() => { if (ACTIONS[action]) applyAction(action); else document.getElementById("status").textContent = "ready"; })
+  .catch(e => document.getElementById("status").textContent = "error: " + e.message);
+</script>
+</body>
+</html>

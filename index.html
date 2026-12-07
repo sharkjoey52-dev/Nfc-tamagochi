@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NFC Virtual Pet</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #1d1b2e; color: #f4f1ff; margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; text-align: center; }
+  h1 { margin: 0 0 8px; font-size: 1.6rem; }
+  #pet { font-size: 96px; margin: 16px 0; }
+  .bars { width: min(320px, 90vw); }
+  .bar { margin: 8px 0; text-align: left; font-size: 0.9rem; }
+  .track { background: #33304d; border-radius: 8px; height: 14px; overflow: hidden; }
+  .fill { height: 100%; background: #8be9a8; transition: width 0.4s; }
+  #msg { min-height: 1.5em; margin-top: 16px; color: #ffd38a; }
+  #status { font-size: 0.8rem; color: #9a95b8; margin-top: 12px; }
+  button { margin: 6px; padding: 10px 14px; border: 0; border-radius: 10px; background: #5b4dd6; color: #fff; font-size: 1rem; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1 id="name">Pip</h1>
+<div id="pet">🐣</div>
+<div class="bars">
+  <div class="bar">Hunger<div class="track"><div class="fill" id="hunger"></div></div></div>
+  <div class="bar">Mood<div class="track"><div class="fill" id="mood"></div></div></div>
+  <div class="bar">Energy<div class="track"><div class="fill" id="energy"></div></div></div>
+</div>
+<div id="msg"></div>
+<div>
+  <button data-action="feed">Feed</button>
+  <button data-action="play">Play</button>
+  <button data-action="sleep">Sleep</button>
+</div>
+<div id="status">Loading…</div>
+
+<script>
+const SUPABASE_URL = "https://nsoykiothowikuguymps.supabase.co";
+const SUPABASE_KEY = "sb_publishable_pEBpKT32jTI5Q_bqi8z6HQ_TayaxgOg";
+const PET_ID = "main";
+const headers = {
+  apikey: SUPABASE_KEY,
+  Authorization: "Bearer " + SUPABASE_KEY,
+  "Content-Type": "application/json",
+  Prefer: "return=representation"
+};
+const clamp = (n) => Math.max(0, Math.min(100, n));
+const ACTIONS = {
+  feed:  { hunger: -40, mood: +5,  energy: +10, msg: "Yum! Pip is full." },
+  play:  { hunger: +15, mood: +25, energy: -20, msg: "Pip had fun playing!" },
+  sleep: { hunger: +10, mood: +5,  energy: +40, msg: "Zzz… Pip feels rested." }
+};
+
+function render(p) {
+  document.getElementById("name").textContent = p.name;
+  document.getElementById("hunger").style.width = (100 - p.hunger) + "%";
+  document.getElementById("mood").style.width = p.mood + "%";
+  document.getElementById("energy").style.width = p.energy + "%";
+  const mood = p.mood > 60 ? "😊" : p.mood > 30 ? "😐" : "😢";
+  document.getElementById("pet").textContent = p.hunger > 80 ? "😫" : p.energy < 20 ? "😴" : mood;
+}
+
+async function load() {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/pets?id=eq.${PET_ID}&select=*`, { headers });
+  const [p] = await r.json();
+  render(p);
+  return p;
+}
+
+async function applyAction(action) {
+  const cur = await load();
+  const a = ACTIONS[action];
+  const next = {
+    hunger: clamp(cur.hunger + a.hunger),
+    mood: clamp(cur.mood + a.mood),
+    energy: clamp(cur.energy + a.energy),
+    last_action: action,
+    updated_at: new Date().toISOString()
+  };
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/pets?id=eq.${PET_ID}`, {
+    method: "PATCH", headers, body: JSON.stringify(next)
+  });
+  const [saved] = await r.json();
+  render(saved);
+  document.getElementById("msg").textContent = a.msg;
+  document.getElementById("status").textContent = "Saved " + new Date().toLocaleTimeString();
+}
+
+document.querySelectorAll("button[data-action]").forEach(b =>
+  b.addEventListener("click", () => applyAction(b.dataset.action).catch(e => {
+    document.getElementById("status").textContent = "Error: " + e.message;
+  }))
+);
+
+// NFC tags point to e.g. https://your-site/?action=feed
+const params = new URLSearchParams(location.search);
+load().then(() => {
+  if (ACTIONS[params.get("action")]) applyAction(params.get("action"));
+  else document.getElementById("status").textContent = "Ready";
+}).catch(e => document.getElementById("status").textContent = "Error: " + e.message);
+</script>
+</body>
+</html>
