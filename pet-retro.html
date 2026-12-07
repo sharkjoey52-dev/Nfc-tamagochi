@@ -50,36 +50,99 @@
 <script>
 const SUPABASE_URL = "https://nsoykiothowikuguymps.supabase.co";
 const SUPABASE_KEY = "sb_publishable_pEBpKT32jTI5Q_bqi8z6HQ_TayaxgOg";
-const PET_ID = "main";
-const headers = { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY, "Content-Type": "application/json", Prefer: "return=representation" };
 const clamp = n => Math.max(0, Math.min(100, n));
 const ACTIONS = {
-  feed:  { hunger:-40, mood:+5,  energy:+10, msg:"YUM! FULL!" },
-  play:  { hunger:+15, mood:+25, energy:-20, msg:"WHEE! FUN!" },
-  sleep: { hunger:+10, mood:+5,  energy:+40, msg:"ZZZ... OK!" }
+  feed:  { hunger:-40, mood:+5,  energy:+10, msg:"Yum! Pip is full." },
+  play:  { hunger:+15, mood:+25, energy:-20, msg:"Pip had fun playing!" },
+  sleep: { hunger:+10, mood:+5,  energy:+40, msg:"Zzz... Pip feels rested." }
 };
-function render(p) {
-  document.getElementById("hunger").style.width = (100 - p.hunger) + "%";
-  document.getElementById("mood").style.width = p.mood + "%";
-  document.getElementById("energy").style.width = p.energy + "%";
-  document.getElementById("pet").textContent = p.hunger > 80 ? "😫" : p.energy < 20 ? "😴" : p.mood > 60 ? "😊" : p.mood > 30 ? "😐" : "😢";
+let session = JSON.parse(localStorage.getItem("pet_session") || "null");
+const $ = id => document.getElementById(id);
+function hdrs() {
+  return { apikey: SUPABASE_KEY, Authorization: "Bearer " + (session ? session.access_token : SUPABASE_KEY), "Content-Type": "application/json", Prefer: "return=representation" };
 }
-async function load() {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/pets?id=eq.${PET_ID}&select=*`, { headers });
-  const [p] = await r.json(); render(p); return p;
+function render(p) {
+  $("hunger").style.width = (100 - p.hunger) + "%";
+  $("mood").style.width = p.mood + "%";
+  $("energy").style.width = p.energy + "%";
+  $("pet").textContent = p.hunger > 80 ? "😫" : p.energy < 20 ? "😴" : p.mood > 60 ? "😊" : p.mood > 30 ? "😐" : "😢";
+}
+async function authCall(path, body) {
+  const r = await fetch(SUPABASE_URL + path, { method: "POST", headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.msg || j.error_description || j.error || "Sign-in failed");
+  return j;
+}
+function saveSession(j) {
+  session = { access_token: j.access_token, user_id: j.user.id };
+  localStorage.setItem("pet_session", JSON.stringify(session));
+}
+async function loadPet() {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/pets?user_id=eq.${session.user_id}&select=*`, { headers: hdrs() });
+  let rows = await r.json();
+  if (!rows.length) {
+    const ins = await fetch(`${SUPABASE_URL}/rest/v1/pets`, { method: "POST", headers: hdrs(), body: JSON.stringify({ user_id: session.user_id, name: "Pip" }) });
+    rows = await ins.json();
+  }
+  render(rows[0]);
+  return rows[0];
 }
 async function applyAction(action) {
-  const cur = await load(), a = ACTIONS[action];
+  const cur = await loadPet(), a = ACTIONS[action];
   const next = { hunger: clamp(cur.hunger + a.hunger), mood: clamp(cur.mood + a.mood), energy: clamp(cur.energy + a.energy), last_action: action, updated_at: new Date().toISOString() };
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/pets?id=eq.${PET_ID}`, { method:"PATCH", headers, body: JSON.stringify(next) });
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/pets?user_id=eq.${session.user_id}`, { method: "PATCH", headers: hdrs(), body: JSON.stringify(next) });
   const [saved] = await r.json(); render(saved);
-  document.getElementById("msg").textContent = a.msg;
-  document.getElementById("status").textContent = "SAVED " + new Date().toLocaleTimeString();
+  $("msg").textContent = a.msg;
+  $("status").textContent = "Saved " + new Date().toLocaleTimeString();
 }
-document.querySelectorAll("button[data-action]").forEach(b => b.addEventListener("click", () => applyAction(b.dataset.action).catch(e => document.getElementById("status").textContent = "ERR: " + e.message)));
-const action = new URLSearchParams(location.search).get("action");
-load().then(() => { if (ACTIONS[action]) applyAction(action); else document.getElementById("status").textContent = "READY"; })
-  .catch(e => document.getElementById("status").textContent = "ERR: " + e.message);
+function showAuth(on) { $("auth").style.display = on ? "flex" : "none"; }
+async function doAuth(kind) {
+  $("autherr").textContent = "";
+  try {
+    const email = $("email").value.trim(), password = $("pw").value;
+    if (kind === "up") {
+      const j = await authCall("/auth/v1/signup", { email, password });
+      if (!j.access_token) { $("autherr").textContent = "Check your email to confirm, then sign in."; return; }
+      saveSession(j);
+    } else {
+      saveSession(await authCall("/auth/v1/token?grant_type=password", { email, password }));
+    }
+    showAuth(false);
+    await start();
+  } catch (e) { $("autherr").textContent = e.message; }
+}
+async function start() {
+  try {
+    const action = new URLSearchParams(location.search).get("action");
+    await loadPet();
+    if (ACTIONS[action]) await applyAction(action);
+    else $("status").textContent = "Ready";
+  } catch (e) { $("status").textContent = "Error: " + e.message; }
+}
+document.querySelectorAll("button[data-action]").forEach(b => b.addEventListener("click", () => {
+  if (!session) return showAuth(true);
+  applyAction(b.dataset.action).catch(e => $("status").textContent = "Error: " + e.message);
+}));
+$("signin").addEventListener("click", () => doAuth("in"));
+$("signup").addEventListener("click", () => doAuth("up"));
+const bar = document.getElementById("style-bar");
+if (bar) {
+  const out = document.createElement("a");
+  out.href = "#"; out.textContent = session ? "Sign out" : "Sign in";
+  out.style.cssText = "color:#fff;text-decoration:none;padding:6px 10px;border:1px solid #fff8;border-radius:999px";
+  out.addEventListener("click", e => { e.preventDefault(); localStorage.removeItem("pet_session"); location.reload(); });
+  bar.appendChild(out);
+}
+if (session) start(); else showAuth(true);
 </script>
+<div id="auth" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);align-items:center;justify-content:center;z-index:100;padding:20px;box-sizing:border-box">
+<div style="background:#fff;color:#111;padding:20px;border-radius:12px;width:min(320px,100%);font:14px system-ui,sans-serif;display:flex;flex-direction:column;gap:8px;box-sizing:border-box">
+<h3 style="margin:0 0 4px">Sign in to save your pet</h3>
+<input id="email" type="email" placeholder="Email" style="padding:8px">
+<input id="pw" type="password" placeholder="Password (6+ characters)" style="padding:8px">
+<button id="signin" style="padding:8px">Sign in</button>
+<button id="signup" style="padding:8px">Create account</button>
+<div id="autherr" style="color:#c00;min-height:1em"></div>
+</div></div>
 </body>
 </html>
