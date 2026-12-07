@@ -28,7 +28,18 @@
 </style>
 </head>
 <body>
-<div class="term">
+<nav id="style-bar" style="position:fixed;top:0;left:0;right:0;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:8px;background:rgba(0,0,0,.55);font:13px system-ui,sans-serif;z-index:99">
+<a data-href="index.html" href="index.html" style="color:#fff;text-decoration:none;padding:6px 10px;border:1px solid #fff8;border-radius:999px">Default</a>
+<a data-href="pet-claude-code.html" href="pet-claude-code.html" style="color:#fff;text-decoration:none;padding:6px 10px;border:1px solid #fff8;border-radius:999px">Claude Code</a>
+<a data-href="pet-retro.html" href="pet-retro.html" style="color:#fff;text-decoration:none;padding:6px 10px;border:1px solid #fff8;border-radius:999px">Retro</a>
+<a data-href="pet-pastel.html" href="pet-pastel.html" style="color:#fff;text-decoration:none;padding:6px 10px;border:1px solid #fff8;border-radius:999px">Pastel</a>
+<a data-href="pet-neon.html" href="pet-neon.html" style="color:#fff;text-decoration:none;padding:6px 10px;border:1px solid #fff8;border-radius:999px">Neon</a>
+</nav>
+<script>
+(function(){ var q=location.search; document.querySelectorAll('#style-bar a').forEach(function(a){ a.href=a.getAttribute('data-href')+q; }); var cur=location.pathname.split('/').pop()||'index.html'; document.querySelectorAll('#style-bar a').forEach(function(a){ if(a.getAttribute('data-href')===cur){ a.style.background='#fff'; a.style.color='#000'; } }); })();
+</script>
+
+<div class="term" style="margin-top:50px">
   <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>&nbsp;claude — pip</div>
   <div class="body">
     <div><span class="prompt">❯</span> status pip</div>
